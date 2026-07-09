@@ -96,7 +96,7 @@
     
     textarea.symbol-list { width: 100%; padding: 10px 12px; border: 1px solid; border-radius: 8px; font-size: 13px; font-family: monospace; min-height: 100px; margin-bottom: 10px; }
     
-    .table-row { display: grid; grid-template-columns: 80px 1fr 80px; gap: 10px; padding: 10px; border: 1px solid; border-radius: 8px; align-items: center; margin-bottom: 6px; }
+    .table-row { display: grid; grid-template-columns: 60px 1fr auto; gap: 10px; padding: 10px; border: 1px solid; border-radius: 8px; align-items: center; margin-bottom: 6px; }
     .table-sym { font-weight: 700; font-size: 14px; }
     .table-score { font-size: 13px; font-weight: 600; }
     .score-badge { padding: 6px 12px; border-radius: 6px; font-weight: 700; font-size: 12px; text-align: center; color: white; }
@@ -272,7 +272,17 @@ function evaluateConditions(data) {
   const c3 = ema50 > 0 && Math.abs(price - ema50) / ema50 < 0.02;
   const c4 = rsi != null && rsi >= 35 && rsi <= 60;
   const c5 = ema50 > 0 && prevDayLow > 0 && prevDayLow >= ema50 * 0.98;
-  return [c1, c2, c3, c4, c5].filter(Boolean).length;
+  
+  // Calcular EMAs por debajo del precio
+  const emasBelowPrice = [];
+  if (ema20 > 0 && price > ema20) emasBelowPrice.push(20);
+  if (ema50 > 0 && price > ema50) emasBelowPrice.push(50);
+  if (ema200_d > 0 && price > ema200_d) emasBelowPrice.push(200);
+  
+  return {
+    score: [c1, c2, c3, c4, c5].filter(Boolean).length,
+    emasBelowPrice: emasBelowPrice
+  };
 }
 
 let state = {
@@ -474,12 +484,25 @@ function render() {
     ${state.symbols.map((sym, i) => {
       const result = state.analysisResults.find(r => r.sym === sym);
       const score = result ? result.score : '—';
+      const emasBelowPrice = result?.emasBelowPrice || [];
       const status = result ? 'Completado ✓' : (state.analyzing ? 'Esperando...' : '');
       const scoreClass = typeof score === 'number' ? `score-${score}` : '';
+      
+      const emasIndicator = `<div style="display:flex; gap:4px; align-items:center;">
+        ${[20, 50, 200].map(emaVal => `
+          <div style="width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; ${emasBelowPrice.includes(emaVal) ? 'background:#34C759; color:white;' : 'background:#f0f0f0; color:#999; opacity:0.5;'}">
+            ${emaVal}
+          </div>
+        `).join('')}
+      </div>`;
+      
       return `<div class="table-row">
         <div class="table-sym">${sym}</div>
-        <div class="table-score">
-          ${typeof score === 'number' ? `<span class="score-badge ${scoreClass}">${score}/5</span>` : '<span style="color:#666;">—</span>'}
+        <div style="display:flex; gap:8px; align-items:center; flex:1;">
+          <div class="table-score">
+            ${typeof score === 'number' ? `<span class="score-badge ${scoreClass}">${score}/5</span>` : '<span style="color:#666;">—</span>'}
+          </div>
+          ${emasIndicator}
         </div>
         <div style="display:flex; gap:4px;">
           <div class="table-status" style="flex:1;">${status}</div>
@@ -572,10 +595,10 @@ async function startAnalysis() {
     while (!success && retries <= maxRetries) {
       try {
         const data = await fetchData(sym, state.apiKey);
-        const score = evaluateConditions(data);
+        const evaluation = evaluateConditions(data);
         
         if (data && data.price > 0) {
-          results.push({sym, score});
+          results.push({sym, score: evaluation.score, emasBelowPrice: evaluation.emasBelowPrice});
           success = true;
         } else {
           retries++;
