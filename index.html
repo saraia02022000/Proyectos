@@ -279,9 +279,18 @@ function evaluateConditions(data) {
   if (ema50 > 0 && price > ema50) emasBelowPrice.push(50);
   if (ema200_d > 0 && price > ema200_d) emasBelowPrice.push(200);
   
+  // Determinar color del RSI
+  let rsiColor = '#007AFF'; // Azul por defecto
+  if (rsi < 30) rsiColor = '#007AFF'; // Azul
+  else if (rsi < 70) rsiColor = '#34C759'; // Verde
+  else if (rsi < 85) rsiColor = '#FFCC00'; // Amarillo
+  else rsiColor = '#FF3B30'; // Rojo
+  
   return {
     score: [c1, c2, c3, c4, c5].filter(Boolean).length,
-    emasBelowPrice: emasBelowPrice
+    emasBelowPrice: emasBelowPrice,
+    rsi: rsi,
+    rsiColor: rsiColor
   };
 }
 
@@ -485,6 +494,8 @@ function render() {
       const result = state.analysisResults.find(r => r.sym === sym);
       const score = result ? result.score : '—';
       const emasBelowPrice = result?.emasBelowPrice || [];
+      const rsi = result?.rsi;
+      const rsiColor = result?.rsiColor || '#999';
       const status = result ? 'Completado ✓' : (state.analyzing ? 'Esperando...' : '');
       const scoreClass = typeof score === 'number' ? `score-${score}` : '';
       
@@ -496,6 +507,12 @@ function render() {
         `).join('')}
       </div>`;
       
+      const rsiIndicator = rsi != null ? `
+        <div style="width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:700; color:white; background:${rsiColor}; position:relative;" title="RSI: ${rsi.toFixed(1)}">
+          RSI
+        </div>
+      ` : '';
+      
       return `<div class="table-row">
         <div class="table-sym">${sym}</div>
         <div style="display:flex; gap:8px; align-items:center; flex:1;">
@@ -503,6 +520,7 @@ function render() {
             ${typeof score === 'number' ? `<span class="score-badge ${scoreClass}">${score}/5</span>` : '<span style="color:#666;">—</span>'}
           </div>
           ${emasIndicator}
+          ${rsiIndicator}
         </div>
         <div style="display:flex; gap:4px;">
           <div class="table-status" style="flex:1;">${status}</div>
@@ -598,7 +616,7 @@ async function startAnalysis() {
         const evaluation = evaluateConditions(data);
         
         if (data && data.price > 0) {
-          results.push({sym, score: evaluation.score, emasBelowPrice: evaluation.emasBelowPrice});
+          results.push({sym, score: evaluation.score, emasBelowPrice: evaluation.emasBelowPrice, rsi: evaluation.rsi, rsiColor: evaluation.rsiColor});
           success = true;
         } else {
           retries++;
