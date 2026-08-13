@@ -567,10 +567,16 @@ function render() {
   } else if (state.tab === 'buscador') {
     // BUSCADOR
     html += `<span class="label">Cargar Archivo</span>
-    <label style="display:flex; gap:6px; margin-bottom:12px;">
-      <input type="file" id="buscadorFileInput" accept=".txt,.csv" style="flex:1; padding:10px; border:1px solid; border-radius:8px;" onchange="loadBuscadorFile(event)"/>
-      <button onclick="startBuscador()" style="padding:10px 20px; background:#007AFF; color:white; border:none; border-radius:8px; font-weight:600; cursor:pointer;">▶ Buscar</button>
-    </label>
+    <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px;">
+      <input type="file" id="buscadorFileInput" accept=".txt,.csv" style="padding:10px; border:1px solid; border-radius:8px;" onchange="loadBuscadorFile(event)"/>
+      <button onclick="startBuscador()" style="padding:10px 20px; background:#007AFF; color:white; border:none; border-radius:8px; font-weight:600; cursor:pointer; width:100%;">▶ Buscar</button>
+    </div>
+
+    ${state.buscadorSymbols.length > 0 ? `
+      <div class="card" style="background:#E5F5FF; border-color:#0051CC;">
+        <p style="margin:0; font-size:12px; color:#0051CC; font-weight:600;">✓ ${state.buscadorSymbols.length} símbolos cargados</p>
+      </div>
+    ` : ''}
 
     <div class="rate-limit">
       Límite API: ${state.queriesUsed}/8 consultas este minuto<br/>Velocidad: Una cada 20 segundos
@@ -578,7 +584,7 @@ function render() {
 
     <span class="label">Criterios</span>
     <div style="background:rgba(0,0,0,0.03); padding:10px; border-radius:8px; margin-bottom:12px; font-size:12px;">
-      ✓ RSI &lt; 40 (Potencial de compra)<br/>
+      ✓ RSI &lt; 50 (Potencial de compra)<br/>
       ✓ Precio cerca de EMA50 o EMA200 diaria (±2%)
     </div>
 
@@ -590,7 +596,7 @@ function render() {
         <div class="table-sym">${result.sym}</div>
         <div style="flex:1;">
           <div style="font-size:11px; color:#666;">
-            RSI: ${f1(result.rsi)} | EMA50: ${f2(result.ema50_d)} | EMA200: ${f2(result.ema200_d)}
+            Precio: ${f2(result.price)} | RSI: ${f1(result.rsi)}<br/>EMA50: ${f2(result.ema50_d)} | EMA200: ${f2(result.ema200_d)}
           </div>
         </div>
         <div style="text-align:right;">
@@ -742,8 +748,8 @@ function loadBuscadorFile(event) {
 function evaluateBuscador(data) {
   const {price, ema50, ema200_d, rsi} = data;
   
-  // RSI < 40
-  const rsiCondition = rsi < 40;
+  // RSI < 50
+  const rsiCondition = rsi < 50;
   
   // Precio cerca de EMA50 (±2%)
   const nearEma50 = ema50 > 0 && Math.abs(price - ema50) / ema50 < 0.02;
@@ -752,6 +758,7 @@ function evaluateBuscador(data) {
   const nearEma200 = ema200_d > 0 && Math.abs(price - ema200_d) / ema200_d < 0.02;
   
   return {
+    price: price,
     rsi: rsi,
     ema50_d: ema50,
     ema200_d: ema200_d,
@@ -771,13 +778,14 @@ async function startBuscador() {
       
       results.push({
         sym,
+        price: evaluation.price,
         rsi: evaluation.rsi,
         ema50_d: evaluation.ema50_d,
         ema200_d: evaluation.ema200_d,
         cumple: evaluation.cumple
       });
     } catch (e) {
-      results.push({sym, rsi: null, ema50_d: null, ema200_d: null, cumple: false});
+      results.push({sym, price: null, rsi: null, ema50_d: null, ema200_d: null, cumple: false});
     }
     
     setState({buscadorResults: results});
