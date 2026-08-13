@@ -306,6 +306,9 @@ let state = {
   analysisResults: [],
   analyzing: false,
   queriesUsed: 0,
+  buscadorSymbols: [],
+  buscadorResults: [],
+  buscadorAnalyzing: false,
 };
 
 function setState(updates) {
@@ -345,6 +348,7 @@ function render() {
   html += `<div class="tabs">
     <button class="tab-btn ${state.tab === 'dashboard' ? 'active' : ''}" onclick="setTab('dashboard')">📊 Dashboard</button>
     <button class="tab-btn ${state.tab === 'analysis' ? 'active' : ''}" onclick="setTab('analysis')">📈 Análisis</button>
+    <button class="tab-btn ${state.tab === 'buscador' ? 'active' : ''}" onclick="setTab('buscador')">🔍 Buscador</button>
     <button class="tab-btn" onclick="clearKey()" style="margin-left:auto; color:#666;">⚙️</button>
   </div>`;
 
@@ -455,7 +459,7 @@ function render() {
 
       html += `<div class="card exchange-info">1 USD = ${f2(exchangeRate)} EUR</div>`;
     }
-  } else {
+  } else if (state.tab === 'analysis') {
     // ANÁLISIS
     html += `<span class="label">Añadir Empresa</span>
     <div class="add-form">
@@ -490,6 +494,38 @@ function render() {
 
     <span class="label">Resultados (${state.symbols.length})</span>
     ${state.symbols.length === 0 ? `<p style="color:#666; font-size:13px; text-align:center; padding:20px 0;">Añade símbolos para empezar</p>` : ''}
+    <label style="display:flex; gap:6px; margin-bottom:12px;">
+      <input type="file" id="buscadorFileInput" accept=".txt,.csv" style="flex:1; padding:10px; border:1px solid; border-radius:8px;" onchange="loadBuscadorFile(event)"/>
+      <button onclick="startBuscador()" style="padding:10px 20px; background:#007AFF; color:white; border:none; border-radius:8px; font-weight:600; cursor:pointer;">▶ Buscar</button>
+    </label>
+
+    <div class="rate-limit">
+      Límite API: ${state.queriesUsed}/8 consultas este minuto
+      <br/>Velocidad: Una cada 20 segundos
+    </div>
+
+    <span class="label">Criterios</span>
+    <div style="background:rgba(0,0,0,0.03); padding:10px; border-radius:8px; margin-bottom:12px; font-size:12px;">
+      ✓ RSI &lt; 40 (Potencial de compra)<br/>
+      ✓ Precio cerca de EMA50 o EMA200 diaria (±2%)
+    </div>
+
+    <span class="label">Resultados</span>
+    ${state.buscadorResults.length === 0 ? `<p style="color:#666; font-size:13px; text-align:center; padding:20px 0;">Carga un archivo para comenzar</p>` : ''}
+    ${state.buscadorResults.map((result, i) => {
+      const cumple = result.cumple;
+      return `<div class="table-row" style="background:${cumple ? 'rgba(52, 199, 89, 0.1)' : 'rgba(0,0,0,0.02);'}">
+        <div class="table-sym">${result.sym}</div>
+        <div style="flex:1;">
+          <div style="font-size:11px; color:#666;">
+            RSI: ${f1(result.rsi)} | EMA50: ${f2(result.ema50_d)} | EMA200: ${f2(result.ema200_d)}
+          </div>
+        </div>
+        <div style="text-align:right;">
+          ${cumple ? '<span style="color:#34C759; font-weight:700; font-size:14px;">✓</span>' : '<span style="color:#999; font-weight:700;">—</span>'}
+        </div>
+      </div>`;
+    }).join('')}
     ${state.symbols.map((sym, i) => {
       const result = state.analysisResults.find(r => r.sym === sym);
       const score = result ? result.score : '—';
@@ -525,6 +561,40 @@ function render() {
         <div style="display:flex; gap:4px;">
           <div class="table-status" style="flex:1;">${status}</div>
           <button class="table-btn" onclick="removeSymbol(${i})" style="background:#FF3B30; width:32px; padding:6px;">✕</button>
+        </div>
+      </div>`;
+    }).join('')}`;
+  } else if (state.tab === 'buscador') {
+    // BUSCADOR
+    html += `<span class="label">Cargar Archivo</span>
+    <label style="display:flex; gap:6px; margin-bottom:12px;">
+      <input type="file" id="buscadorFileInput" accept=".txt,.csv" style="flex:1; padding:10px; border:1px solid; border-radius:8px;" onchange="loadBuscadorFile(event)"/>
+      <button onclick="startBuscador()" style="padding:10px 20px; background:#007AFF; color:white; border:none; border-radius:8px; font-weight:600; cursor:pointer;">▶ Buscar</button>
+    </label>
+
+    <div class="rate-limit">
+      Límite API: ${state.queriesUsed}/8 consultas este minuto<br/>Velocidad: Una cada 20 segundos
+    </div>
+
+    <span class="label">Criterios</span>
+    <div style="background:rgba(0,0,0,0.03); padding:10px; border-radius:8px; margin-bottom:12px; font-size:12px;">
+      ✓ RSI &lt; 40 (Potencial de compra)<br/>
+      ✓ Precio cerca de EMA50 o EMA200 diaria (±2%)
+    </div>
+
+    <span class="label">Resultados</span>
+    ${state.buscadorResults.length === 0 ? `<p style="color:#666; font-size:13px; text-align:center; padding:20px 0;">Carga un archivo para comenzar</p>` : ''}
+    ${state.buscadorResults.map((result, i) => {
+      const cumple = result.cumple;
+      return `<div class="table-row" style="background:${cumple ? 'rgba(52, 199, 89, 0.1)' : 'rgba(0,0,0,0.02);'}">
+        <div class="table-sym">${result.sym}</div>
+        <div style="flex:1;">
+          <div style="font-size:11px; color:#666;">
+            RSI: ${f1(result.rsi)} | EMA50: ${f2(result.ema50_d)} | EMA200: ${f2(result.ema200_d)}
+          </div>
+        </div>
+        <div style="text-align:right;">
+          ${cumple ? '<span style="color:#34C759; font-weight:700; font-size:14px;">✓</span>' : '<span style="color:#999; font-weight:700;">—</span>'}
         </div>
       </div>`;
     }).join('')}`;
@@ -652,6 +722,68 @@ async function startAnalysis() {
     await new Promise(resolve => setTimeout(resolve, 20000));
   }
   setState({analyzing: false});
+}
+
+function loadBuscadorFile(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const text = e.target?.result || '';
+    const syms = text.split(/[\n,;\s]+/).map(s => s.trim().toUpperCase()).filter(s => s && s.length <= 10);
+    const unique = [...new Set(syms)];
+    setState({buscadorSymbols: unique, buscadorResults: []});
+    document.getElementById('buscadorFileInput').value = '';
+  };
+  reader.readAsText(file);
+}
+
+function evaluateBuscador(data) {
+  const {price, ema50, ema200_d, rsi} = data;
+  
+  // RSI < 40
+  const rsiCondition = rsi < 40;
+  
+  // Precio cerca de EMA50 (±2%)
+  const nearEma50 = ema50 > 0 && Math.abs(price - ema50) / ema50 < 0.02;
+  
+  // Precio cerca de EMA200 (±2%)
+  const nearEma200 = ema200_d > 0 && Math.abs(price - ema200_d) / ema200_d < 0.02;
+  
+  return {
+    rsi: rsi,
+    ema50_d: ema50,
+    ema200_d: ema200_d,
+    cumple: rsiCondition && (nearEma50 || nearEma200)
+  };
+}
+
+async function startBuscador() {
+  if (state.buscadorAnalyzing || state.buscadorSymbols.length === 0) return;
+  setState({buscadorAnalyzing: true, buscadorResults: []});
+  
+  const results = [];
+  for (const sym of state.buscadorSymbols) {
+    try {
+      const data = await fetchData(sym, state.apiKey);
+      const evaluation = evaluateBuscador(data);
+      
+      results.push({
+        sym,
+        rsi: evaluation.rsi,
+        ema50_d: evaluation.ema50_d,
+        ema200_d: evaluation.ema200_d,
+        cumple: evaluation.cumple
+      });
+    } catch (e) {
+      results.push({sym, rsi: null, ema50_d: null, ema200_d: null, cumple: false});
+    }
+    
+    setState({buscadorResults: results});
+    await new Promise(resolve => setTimeout(resolve, 20000));
+  }
+  setState({buscadorAnalyzing: false});
 }
 
 render();
